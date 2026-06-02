@@ -30,13 +30,28 @@ function indexCacheKey(formId: string): string {
 
 // ─── READ INDEX ──────────────────────────────────────
 
+import { getFormFromRegistry } from './sui'
+
 export async function readSubmissionIndex(
   formId: string
 ): Promise<FormSubmissionIndex> {
   
   // Step 1: Get the latest index blobId from localStorage
-  const indexBlobId = localStorage.getItem(indexPointerKey(formId))
+  let indexBlobId = localStorage.getItem(indexPointerKey(formId))
   
+  if (!indexBlobId) {
+    // Try to get from blockchain registry
+    try {
+      const registryData = await getFormFromRegistry(formId)
+      if (registryData && registryData.indexBlobId) {
+        indexBlobId = registryData.indexBlobId
+        localStorage.setItem(indexPointerKey(formId), indexBlobId)
+      }
+    } catch (e) {
+      console.warn("Failed to fetch registry data for index", e)
+    }
+  }
+
   if (!indexBlobId) {
     // No index yet — return empty
     return {

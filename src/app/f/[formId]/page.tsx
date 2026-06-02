@@ -958,7 +958,7 @@ export default function PublicFormPage() {
                     color: 'rgba(255,255,255,0.3)',
                     marginBottom: '4px',
                   }}>
-                    // OPTIONAL
+                    {`// OPTIONAL`}
                   </div>
                   <div style={{
                     fontFamily: 'var(--font-inter), Inter, sans-serif',

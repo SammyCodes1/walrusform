@@ -109,7 +109,7 @@ export function removeTag(
 // ─── HELPER: Strip ALL HTML tags from a string ───────
 function stripHTML(html: string): string {
   if (!html) return ''
-  let text = html
+  const text = html
     .replace(/&amp;/gi, '&')
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')

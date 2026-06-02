@@ -137,7 +137,7 @@ export default function SubmissionModal({
                   letterSpacing: '0.1em',
                   color: 'rgba(255,255,255,0.2)',
                 }}>
-                  // SUBMITTER
+                  {`// SUBMITTER`}
                 </span>
                 
                 <span

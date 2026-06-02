@@ -426,7 +426,7 @@ export default function AdminPage() {
           console.log('Trying Sui RPC ownership check...')
           try {
             const caps = await getOwnedFormCaps(currentAccount.address)
-            let ownsForm = caps.some((cap) => cap.formId === formId)
+            const ownsForm = caps.some((cap) => cap.formId === formId)
 
             if (ownsForm) {
               isOwnerLocal = true
@@ -459,6 +459,9 @@ export default function AdminPage() {
             setIsLoading(false)
             return
           }
+        }
+        
+        if (!isOwnerLocal) {
           setOwnershipWarning(true)
         }
         
