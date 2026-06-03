@@ -26,7 +26,11 @@ export type FormWithSchema = WalletFormRecord & {
 
 export function useWalletForms() {
   const currentAccount = useCurrentAccount()
-  const walletAddress = currentAccount?.address || null
+  const [walletAddress, setWalletAddress] = useState<string | null>(null)
+
+  useEffect(() => {
+    setWalletAddress(currentAccount?.address || null)
+  }, [currentAccount?.address])
   
   const [forms, setForms] = useState<FormWithSchema[]>([])
   const [isLoading, setIsLoading] = useState(false)

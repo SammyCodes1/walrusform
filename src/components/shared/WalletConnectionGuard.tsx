@@ -15,7 +15,13 @@ export default function WalletConnectionGuard({
   loadingMessage = 'Checking connection status...'
 }: WalletConnectionGuardProps) {
   const currentAccount = useCurrentAccount()
-  const lastWallet = getLastConnectedWallet()
+  const [mounted, setMounted] = React.useState(false)
+
+  React.useEffect(() => {
+    setMounted(true)
+  }, [])
+
+  const lastWallet = mounted ? getLastConnectedWallet() : null
 
   // If connected, show children
   if (currentAccount) {

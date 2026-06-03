@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx'
 import { Submission, FormSchema, FormField, FieldAnswer } from './types'
-import { AdminState } from './adminStorage'
+import { AdminState } from './types'
 
 // ─── STRIP HTML ──────────────────────────────────────
 function stripHTML(html: string): string {
@@ -60,7 +60,7 @@ function formatAnswer(
 
       if (selected.length === 0) return ''
 
-      const labels = selected.map((val: string) => {
+      const labels = selected.map((val: any) => {
         if (field.options && field.options.length > 0) {
           const byId = field.options.find(o => o.id === val)
           if (byId) return `• ${byId.label}`
@@ -380,7 +380,7 @@ export function exportToCSVSimple(
 
   const rows = submissions.map(sub => {
     const date = new Date(sub.submittedAt)
-    const wallet = sub.submitterAddress?.length > 10 &&
+    const wallet = (sub.submitterAddress?.length ?? 0) > 10 &&
       sub.submitterAddress !== 'anonymous'
         ? sub.submitterAddress : 'anonymous'
 

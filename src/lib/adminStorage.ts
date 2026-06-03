@@ -162,7 +162,7 @@ function formatAnswerForCSV(
       if (selectedValues.length === 0) return ''
 
       // Try to resolve each value to its label
-      const resolvedLabels = selectedValues.map((val: string) => {
+      const resolvedLabels = selectedValues.map((val: any) => {
         // If field has options, find the label for this ID or value
         if (field.options && field.options.length > 0) {
           // Try matching by ID first

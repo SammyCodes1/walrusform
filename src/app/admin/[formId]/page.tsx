@@ -213,80 +213,68 @@ export default function AdminPage() {
     }, 2500)
   }
 
-  // Load Admin Data on connection
-  useEffect(() => {
-    async function loadSubmissions(formId: string) {
-      setIsLoadingSubmissions(true)
+  const loadSubmissions = useCallback(async (formId: string) => {
+    setIsLoadingSubmissions(true)
+    try {
+      const { readSubmissionIndex } = await import('@/lib/submissionIndex')
+      const { fetchSubmission } = await import('@/lib/walrus')
       
-      try {
-        console.log('Loading submissions for:', formId)
-        
-        // Step 1: Read the submission index from Walrus
-        const index = await readSubmissionIndex(formId)
-        
-        console.log(`Index has ${index.submissions.length} submissions`)
-        
-        if (!index.submissions || index.submissions.length === 0) {
-          setSubmissions([])
-          setIsLoadingSubmissions(false)
-          return
-        }
-        
-        // Step 2: Fetch each submission from Walrus in parallel
-        // Limit to 10 concurrent fetches
-        const allPointers = index.submissions
-        const results: any[] = []
-        
-        for (let i = 0; i < allPointers.length; i += 10) {
-          const chunk = allPointers.slice(i, i + 10)
-          const chunkResults = await Promise.allSettled(
-            chunk.map(async (pointer) => {
-              try {
-                const sub = await fetchSubmission(pointer.blobId)
-                return sub
-              } catch (err) {
-                console.warn('Failed to fetch submission:', pointer.blobId, err)
-                return {
-                  id: pointer.submissionId,
-                  formId: pointer.formId,
-                  formTitle: schema?.title || '',
-                  answers: [],
-                  submittedAt: pointer.submittedAt,
-                  blobId: pointer.blobId,
-                }
+      const index = await readSubmissionIndex(formId)
+      
+      if (!index.submissions || index.submissions.length === 0) {
+        setSubmissions([])
+        setIsLoadingSubmissions(false)
+        return
+      }
+      
+      const results: any[] = []
+      const allPointers = index.submissions
+      
+      for (let i = 0; i < allPointers.length; i += 10) {
+        const chunk = allPointers.slice(i, i + 10)
+        const chunkResults = await Promise.allSettled(
+          chunk.map(async (pointer: any) => {
+            try {
+              return await fetchSubmission(pointer.blobId)
+            } catch {
+              return {
+                id: pointer.submissionId,
+                formId: pointer.formId,
+                formTitle: '',
+                answers: [],
+                submittedAt: pointer.submittedAt,
+                blobId: pointer.blobId,
               }
-            })
-          )
-          
-          chunkResults.forEach(result => {
-            if (result.status === 'fulfilled' && result.value) {
-              results.push(result.value)
             }
           })
-        }
-        
-        // Sort by submittedAt descending (newest first)
-        results.sort((a, b) => 
-          new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime()
         )
-        
-        console.log(`✅ Loaded ${results.length} submissions`)
-        setSubmissions(results)
-        
-        // Update count in localStorage
-        localStorage.setItem(`count_${formId}`, String(results.length))
-        
-        prevCountRef.current = results.length
-        setLastUpdated(new Date())
-        
-      } catch (err: any) {
-        console.error('Failed to load submissions:', err)
-        setSubmissions([])
-      } finally {
-        setIsLoadingSubmissions(false)
+        chunkResults.forEach(result => {
+          if (result.status === 'fulfilled' && result.value) {
+            results.push(result.value)
+          }
+        })
       }
+      
+      results.sort((a, b) =>
+        new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime()
+      )
+      
+      setSubmissions(results)
+      localStorage.setItem(`count_${formId}`, String(results.length))
+      
+      prevCountRef.current = results.length
+      setLastUpdated(new Date())
+      
+    } catch (err: any) {
+      console.error('Failed to load submissions:', err)
+      setSubmissions([])
+    } finally {
+      setIsLoadingSubmissions(false)
     }
+  }, [])
 
+  // Load Admin Data on connection
+  useEffect(() => {
     if (!formId) return
 
     async function loadAdminData() {
@@ -548,6 +536,7 @@ export default function AdminPage() {
       window.removeEventListener('focus', onFocus)
       try { bc?.close() } catch {}
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formId, currentAccount])
 
   // Keep a ref to submissions to avoid restarting polling timer on submission updates

@@ -117,24 +117,28 @@ export default function DashboardPage() {
     if (!forms || forms.length === 0) return
     const counts: Record<string, number> = {}
     forms.forEach(form => {
-      counts[form.formId || form.id] = getSubmissionCountForForm(form.formId || form.id)
+      const id = form.formId || (form as any).id
+      counts[id] = getSubmissionCountForForm(id)
     })
     setSubmissionCounts(counts)
   }
 
   useEffect(() => {
     if (forms && forms.length > 0) refreshAllCounts()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [forms])
 
   useEffect(() => {
     if (!forms || forms.length === 0) return
     const interval = setInterval(refreshAllCounts, 8000)
     return () => clearInterval(interval)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [forms])
 
   useEffect(() => {
     window.addEventListener('focus', refreshAllCounts)
     return () => window.removeEventListener('focus', refreshAllCounts)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [forms])
 
   useEffect(() => {
@@ -447,7 +451,7 @@ export default function DashboardPage() {
                       <div className="flex flex-col gap-4">
 
                         {(() => {
-                          const formId = form.formId || form.id
+                          const formId = form.formId || (form as any).id
                           const count = submissionCounts[formId] ?? getSubmissionCountForForm(formId)
                           return (
                             <div style={{

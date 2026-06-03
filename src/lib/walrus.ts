@@ -14,7 +14,7 @@ async function uploadBlob(
     `${PUBLISHER}/v1/blobs?epochs=${EPOCHS}`,
     {
       method: 'PUT',
-      body: data,
+      body: data as any,
       headers: {
         'Content-Type': 'application/octet-stream',
       },

@@ -405,6 +405,7 @@ export default function PublicFormPage() {
       .catch((err) => console.warn('Background registry query failed:', err))
 
     loadForm()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formId, blobIdFromUrl])
 
   // Handle value change for form fields
@@ -507,7 +508,7 @@ export default function PublicFormPage() {
         submittedAt: new Date().toISOString(),
         blobId: '',
         submitterAddress: submitterAddress || 'anonymous',
-        submitterAddressFull: submitterAddress || null,
+        submitterAddressFull: submitterAddress || undefined,
       }
 
       // 2. Upload submission JSON to Walrus

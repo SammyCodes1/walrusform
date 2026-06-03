@@ -1,7 +1,8 @@
 import type { Metadata } from 'next'
 import { Syne, Inter, IBM_Plex_Mono } from 'next/font/google'
 import './globals.css'
-import Providers from '@/providers/Providers'
+import dynamic from 'next/dynamic'
+const Providers = dynamic(() => import('@/providers/Providers'), { ssr: false })
 
 const syne = Syne({
   subsets: ['latin'],
