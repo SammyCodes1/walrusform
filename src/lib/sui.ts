@@ -2,20 +2,32 @@ import { Transaction } from '@mysten/sui/transactions'
 import { bcs } from '@mysten/sui/bcs'
 import { SuiGrpcClient } from '@mysten/sui/grpc'
 
+const SUI_NETWORK =
+  process.env.NEXT_PUBLIC_SUI_NETWORK === 'testnet' ? 'testnet' : 'mainnet'
+
+function getSuiRpcUrl() {
+  if (process.env.NEXT_PUBLIC_SUI_RPC_URL) {
+    return process.env.NEXT_PUBLIC_SUI_RPC_URL
+  }
+  return SUI_NETWORK === 'mainnet'
+    ? 'https://fullnode.mainnet.sui.io:443'
+    : 'https://fullnode.testnet.sui.io:443'
+}
+
 export function getSuiClient() {
   return new SuiGrpcClient({
-    network: 'testnet',
-    baseUrl: 'https://fullnode.testnet.sui.io:443',
+    network: SUI_NETWORK,
+    baseUrl: getSuiRpcUrl(),
   })
 }
 
 async function callSuiRPC(method: string, params: any[]): Promise<any> {
   const apiKey = process.env.NEXT_PUBLIC_TATUM_API_KEY
-  const url = apiKey ? 'https://sui-testnet.gateway.tatum.io' : 'https://fullnode.testnet.sui.io:443'
+  const url = getSuiRpcUrl()
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   }
-  if (apiKey) {
+  if (apiKey && url.includes('gateway.tatum.io')) {
     headers['x-api-key'] = apiKey
   }
 
@@ -65,14 +77,14 @@ export async function buildRegisterFormTransaction(
   if (!packageId || packageId.length < 10) {
     throw new Error(
       'CONTRACT_PACKAGE_ID not set in .env.local. ' +
-      'Expected testnet value: 0x22b8a9fe...'
+      'Expected mainnet package ID from Published.toml.'
     )
   }
   
   if (!registryId || registryId.length < 10) {
     throw new Error(
       'REGISTRY_OBJECT_ID not set in .env.local. ' +
-      'Expected testnet value: 0xacfcd30e...'
+      'Expected mainnet FormRegistry shared object ID.'
     )
   }
   
@@ -94,6 +106,44 @@ export async function buildRegisterFormTransaction(
     ],
   })
   
+  return tx
+}
+
+export async function buildCreatePublishedFormTransaction(
+  formId: string,
+  schemaBlobId: string,
+  indexBlobId = ''
+): Promise<Transaction> {
+  const packageId = process.env.NEXT_PUBLIC_CONTRACT_PACKAGE_ID
+  const registryId = process.env.NEXT_PUBLIC_REGISTRY_OBJECT_ID
+
+  if (!packageId || packageId.length < 10) {
+    throw new Error(
+      'CONTRACT_PACKAGE_ID not set in .env.local. ' +
+      'Expected mainnet package ID from Published.toml.'
+    )
+  }
+
+  if (!registryId || registryId.length < 10) {
+    throw new Error(
+      'REGISTRY_OBJECT_ID not set in .env.local. ' +
+      'Expected mainnet FormRegistry shared object ID.'
+    )
+  }
+
+  const tx = new Transaction()
+
+  tx.moveCall({
+    target: `${packageId}::walrusform::create_published_form`,
+    arguments: [
+      tx.object(registryId),
+      tx.pure.string(formId),
+      tx.pure.string(schemaBlobId),
+      tx.pure.string(indexBlobId),
+      tx.object('0x6'),
+    ],
+  })
+
   return tx
 }
 

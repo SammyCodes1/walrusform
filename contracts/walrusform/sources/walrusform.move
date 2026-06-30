@@ -79,6 +79,41 @@ module walrusform::walrusform {
         registry.total_forms = registry.total_forms + 1;
     }
 
+    /// Registers and publishes a form in one transaction.
+    entry fun create_published_form(
+        registry: &mut FormRegistry,
+        form_id_bytes: vector<u8>,
+        schema_blob_id_bytes: vector<u8>,
+        submission_index_blob_id_bytes: vector<u8>,
+        clock: &Clock,
+        ctx: &mut TxContext
+    ) {
+        let form_id = string::utf8(form_id_bytes);
+        let schema_blob_id = string::utf8(schema_blob_id_bytes);
+        let submission_index_blob_id = string::utf8(submission_index_blob_id_bytes);
+        let sender = tx_context::sender(ctx);
+
+        let entry = FormEntry {
+            form_id,
+            schema_blob_id,
+            owner: sender,
+            created_at: clock::timestamp_ms(clock),
+            is_published: true,
+            submission_index_blob_id,
+        };
+
+        table::add(&mut registry.forms, form_id, entry);
+
+        let cap = FormCap {
+            id: object::new(ctx),
+            form_id,
+            owner: sender,
+        };
+
+        transfer::transfer(cap, sender);
+        registry.total_forms = registry.total_forms + 1;
+    }
+
     /// Updates the submission index blob ID for a registered form.
     entry fun update_index(
         registry: &mut FormRegistry,

@@ -4,20 +4,13 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useCurrentAccount, useSignAndExecuteTransaction, useSuiClient } from '@mysten/dapp-kit'
 import FormBuilder from '@/components/builder/FormBuilder'
-import WalletConnect from '@/components/shared/WalletConnect'
-import { uploadFormSchema, uploadJSONToWalrus } from '@/lib/walrus'
-import {
-  buildRegisterFormTransaction,
-  buildPublishFormTransaction,
-  buildUpdateIndexTransaction,
-  getSuiClient,
-} from '@/lib/sui'
-import { FormSchema, FormIndex } from '@/lib/types'
+import { uploadFormSchema, SUI_CHAIN } from '@/lib/walrus'
+import { buildCreatePublishedFormTransaction } from '@/lib/sui'
+import { FormSchema } from '@/lib/types'
 import TemplateSelector from '@/components/builder/TemplateSelector'
 import TemplatePreviewModal from '@/components/builder/TemplatePreviewModal'
 import { FormTemplate, templateToSchema } from '@/lib/formTemplates'
 import { initFormIndex, addOwnedFormId } from '@/lib/adminStorage'
-import { initializeSubmissionIndex } from '@/lib/submissionIndex'
 import { saveFormRecord, saveFormCap, cacheFormSchema, WalletFormRecord } from '@/lib/walletStorage'
 import WalletConnectionGuard from '@/components/shared/WalletConnectionGuard'
 import { buildFormShareUrl } from '@/lib/shareUrl'
@@ -30,7 +23,7 @@ export default function BuilderPage() {
   const suiClient = useSuiClient()
 
   // State
-  const [publishStep, setPublishStep] = useState<1 | 2 | 3 | 4 | null>(null)
+  const [publishStep, setPublishStep] = useState<1 | 2 | null>(null)
   const [publishError, setPublishError] = useState<string | null>(null)
   const [publishedFormId, setPublishedFormId] = useState<string | null>(null)
   const [publishedBlobId, setPublishedBlobId] = useState<string | null>(null)
@@ -42,13 +35,18 @@ export default function BuilderPage() {
   const [previewTemplate, setPreviewTemplate] = useState<FormTemplate | null>(null)
   const [isPreviewOpen, setIsPreviewOpen] = useState(false)
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+  const walrusWriteOptions = currentAccount
+    ? {
+        owner: currentAccount.address,
+        signAndExecute,
+      }
+    : undefined
 
   async function checkWalletNetwork() {
     try {
       const chainId = await suiClient.getChainIdentifier()
       console.log('Chain ID:', chainId)
-      // Accept any chain — testnet is the target
+      // Accept any chain here; sign calls specify the target chain.
       return true
     } catch {
       return true // assume ok if check fails
@@ -62,7 +60,7 @@ export default function BuilderPage() {
     if (!networkOk) {
       setPublishError(
         'Could not verify wallet network. ' +
-        'Please make sure your Sui wallet is on Testnet and try again.'
+        'Please make sure your Sui wallet is on the configured network and try again.'
       )
       return
     }
@@ -76,7 +74,7 @@ export default function BuilderPage() {
       const client = suiClient
 
       // Step 1: Saving form schema to Walrus
-      const schemaBlobId = await uploadFormSchema(schema)
+      const schemaBlobId = await uploadFormSchema(schema, walrusWriteOptions)
       let indexBlobId = ''
 
       // Save schemaBlobId so the form page can find it (Format 1: direct key)
@@ -177,37 +175,23 @@ export default function BuilderPage() {
       initFormIndex(schema.id, schemaBlobId)
       addOwnedFormId(schema.id)
 
-      // Step 2: Creating empty submission index on Walrus
+      // Step 2: Registering and publishing the form on Sui blockchain
       setPublishStep(2)
-      try {
-        indexBlobId = await initializeSubmissionIndex(schema.id, schemaBlobId)
-        console.log('Index initialized:', indexBlobId)
-      } catch (err) {
-        console.error('Index init failed:', err)
-      }
-      
-      // Store indexBlobId pointer
-      if (indexBlobId) {
-        localStorage.setItem(`wf_index_ptr_${schema.id}`, indexBlobId)
-      }
-
-      // Step 3: Registering form on Sui blockchain (OPTIONAL — don't block on failure)
-      setPublishStep(3)
       let capObjectId = null
       let transactionDigest = null
 
       try {
-        const registerTx = await buildRegisterFormTransaction(schema.id, schemaBlobId)
-        const registerResult = await signAndExecute({
-          transaction: registerTx,
-          chain: 'sui:testnet',
+        const createTx = await buildCreatePublishedFormTransaction(schema.id, schemaBlobId)
+        const createResult = await signAndExecute({
+          transaction: createTx,
+          chain: SUI_CHAIN,
         })
 
-        transactionDigest = registerResult.digest
+        transactionDigest = createResult.digest
 
         // Wait for the transaction to be committed/indexed
         const txDetails = await client.waitForTransaction({
-          digest: registerResult.digest,
+          digest: createResult.digest,
           options: {
             showObjectChanges: true,
           }
@@ -228,30 +212,8 @@ export default function BuilderPage() {
           // Save Cap Object ID to local storage keyed by formId
           localStorage.setItem(schema.id, capObjectId)
           localStorage.setItem(`walrusform_cap_${schema.id}`, capObjectId)
-
-          // Step 4: Publishing form on SUI
-          setPublishStep(4)
-          const publishTx = await buildPublishFormTransaction(schema.id, capObjectId)
-          const publishResult = await signAndExecute({
-            transaction: publishTx,
-            chain: 'sui:testnet',
-          })
-          transactionDigest = publishResult.digest
-
-          try {
-            const updateIndexTx = await buildUpdateIndexTransaction(schema.id, capObjectId, indexBlobId)
-            const updateResult = await signAndExecute({
-              transaction: updateIndexTx,
-              chain: 'sui:testnet',
-            })
-            if (updateResult?.digest) {
-              transactionDigest = updateResult.digest
-            }
-          } catch (err) {
-            console.error('Failed to link submission index blob ID on-chain:', err)
-          }
           
-          console.log('✅ Registered on Sui:', transactionDigest)
+          console.log('✅ Registered and published on Sui:', transactionDigest)
         } else {
           throw new Error('Transaction succeeded but the FormCap capability object was not found in transaction output changes.')
         }
@@ -261,7 +223,7 @@ export default function BuilderPage() {
         // Show specific error messages for blocking failures
         if (suiErr.message?.includes('Failed to fetch')) {
           throw new Error(
-            'Network error: Could not connect to Sui testnet RPC. ' +
+            'Network error: Could not connect to Sui RPC. ' +
             'Check your internet connection and try again.'
           )
         }
@@ -275,7 +237,7 @@ export default function BuilderPage() {
           throw new Error(
             'Wrong contract address. ' +
             'Make sure NEXT_PUBLIC_CONTRACT_PACKAGE_ID is set ' +
-            'to the testnet value in .env.local'
+            'to the configured network value in .env.local'
           )
         }
         
@@ -451,7 +413,7 @@ export default function BuilderPage() {
                 <div className="flex flex-col gap-2">
                   <h2 className="text-2xl font-bold text-white">Your form is live!</h2>
                   <p className="text-sm text-zinc-400">
-                    The schema and index mappings have been certified on Walrus, and the registry entry is registered on-chain.
+                    The schema has been certified on Walrus, and the published registry entry is registered on-chain.
                   </p>
                 </div>
 
@@ -519,6 +481,7 @@ export default function BuilderPage() {
             <FormBuilder
               initialSchema={selectedTemplate ? (templateToSchema(selectedTemplate, currentAccount?.address || '') as FormSchema) : undefined}
               onPublish={handlePublish}
+              walrusWriteOptions={walrusWriteOptions}
             />
           )}
 
@@ -546,30 +509,10 @@ export default function BuilderPage() {
                   {/* Step 2 */}
                   <div className="flex items-center gap-3">
                     <span className="text-base">
-                      {publishStep > 2 ? '✅' : publishStep === 2 ? '⏳' : '⚪'}
+                      {publishStep === 2 ? '⏳' : '⚪'}
                     </span>
-                    <span className={`text-sm font-medium ${publishStep === 2 ? 'text-purple-400' : publishStep > 2 ? 'text-zinc-400' : 'text-zinc-600'}`}>
-                      Creating empty submission index on Walrus...
-                    </span>
-                  </div>
-
-                  {/* Step 3 */}
-                  <div className="flex items-center gap-3">
-                    <span className="text-base">
-                      {publishStep > 3 ? '✅' : publishStep === 3 ? '⏳' : '⚪'}
-                    </span>
-                    <span className={`text-sm font-medium ${publishStep === 3 ? 'text-purple-400' : publishStep > 3 ? 'text-zinc-400' : 'text-zinc-600'}`}>
-                      Registering form on Sui blockchain...
-                    </span>
-                  </div>
-
-                  {/* Step 4 */}
-                  <div className="flex items-center gap-3">
-                    <span className="text-base">
-                      {publishStep > 4 ? '✅' : publishStep === 4 ? '⏳' : '⚪'}
-                    </span>
-                    <span className={`text-sm font-medium ${publishStep === 4 ? 'text-purple-400' : 'text-zinc-600'}`}>
-                      Publishing form...
+                    <span className={`text-sm font-medium ${publishStep === 2 ? 'text-purple-400' : 'text-zinc-600'}`}>
+                      Registering and publishing form on Sui blockchain...
                     </span>
                   </div>
                 </div>
